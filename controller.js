@@ -1,21 +1,27 @@
 /* ============================================================
    Pixel Controller
-   - Random avatar; controller + background adopt the avatar color
-   - Press and hold avatar  -> highlight yourself
-   - Press and hold bg      -> "peek" state (for other players)
-   - MAP button opens a centered map
-   All local placeholders. No networking.
+   - Random avatar; controller + background adopt its color
+   - Analog joystick reports normalized x/y movement
+   - Hold avatar to highlight yourself
+   - Hold background to enter the "peek" state
+   - MAP button opens a zoomable map
+
+   Local placeholders only. No networking yet.
    ============================================================ */
 
 const root = document.documentElement;
 const controllerEl = document.querySelector(".controller");
 
-// ---- Controller buttons (dpad / A / B) ----
+/* ============================================================
+   A / B buttons
+   ============================================================ */
+
 const activePointers = new Map();
 const controlButtons = document.querySelectorAll("[data-control]");
 
 function releaseAll() {
   activePointers.clear();
+
   controlButtons.forEach((button) => {
     button.classList.remove("pressed");
     button.setAttribute("aria-pressed", "false");
@@ -31,17 +37,20 @@ controlButtons.forEach((button) => {
     activePointers.set(event.pointerId, button);
     button.classList.add("pressed");
     button.setAttribute("aria-pressed", "true");
-    // TODO: send input press to game later.
+
+    // TODO: Send this button press to the game.
   });
 
   function release(event) {
     if (activePointers.get(event.pointerId) !== button) return;
+
     activePointers.delete(event.pointerId);
 
     if (![...activePointers.values()].includes(button)) {
       button.classList.remove("pressed");
       button.setAttribute("aria-pressed", "false");
-      // TODO: send input release to game later.
+
+      // TODO: Send this button release to the game.
     }
   }
 
@@ -50,36 +59,100 @@ controlButtons.forEach((button) => {
   button.addEventListener("lostpointercapture", release);
 });
 
-window.addEventListener("blur", () => {
-  releaseAll();
-  stopPeek();
-  stopSelfHighlight();
+/* ============================================================
+   Analog joystick
+   ============================================================ */
+
+const joystick = document.querySelector("[data-joystick]");
+const joystickKnob = document.querySelector("[data-joystick-knob]");
+
+let joystickPointerId = null;
+let joystickValue = { x: 0, y: 0 };
+
+function sendMovement(x, y) {
+  joystickValue = { x, y };
+
+  // TODO: Send these normalized values to your game.
+  // x: -1 = left, 1 = right
+  // y: -1 = up,   1 = down
+  //
+  // Example:
+  // socket.send(JSON.stringify({ type: "move", x, y }));
+}
+
+function updateJoystick(event) {
+  const rect = joystick.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const radius = rect.width * 0.3;
+
+  const dx = event.clientX - centerX;
+  const dy = event.clientY - centerY;
+  const distance = Math.hypot(dx, dy);
+  const scale = distance > radius ? radius / distance : 1;
+
+  const offsetX = dx * scale;
+  const offsetY = dy * scale;
+
+  joystickKnob.style.setProperty("--stick-x", `${offsetX}px`);
+  joystickKnob.style.setProperty("--stick-y", `${offsetY}px`);
+
+  sendMovement(offsetX / radius, offsetY / radius);
+}
+
+function resetJoystick() {
+  joystickPointerId = null;
+  joystickKnob.style.setProperty("--stick-x", "0px");
+  joystickKnob.style.setProperty("--stick-y", "0px");
+  sendMovement(0, 0);
+}
+
+joystick.addEventListener("pointerdown", (event) => {
+  if (joystickPointerId !== null) return;
+
+  event.preventDefault();
+  joystickPointerId = event.pointerId;
+  joystick.setPointerCapture(event.pointerId);
+  updateJoystick(event);
 });
 
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    releaseAll();
-    stopPeek();
-    stopSelfHighlight();
+joystick.addEventListener("pointermove", (event) => {
+  if (event.pointerId === joystickPointerId) {
+    updateJoystick(event);
   }
 });
 
-// ---- Avatar selection + theme ----
+function endJoystick(event) {
+  if (event.pointerId === joystickPointerId) {
+    resetJoystick();
+  }
+}
+
+joystick.addEventListener("pointerup", endJoystick);
+joystick.addEventListener("pointercancel", endJoystick);
+joystick.addEventListener("lostpointercapture", endJoystick);
+
+/* ============================================================
+   Avatar selection + theme
+   ============================================================ */
+
 const avatars = [
   { name: "Sunny", color: "#f9dc88", face: "happy" },
-  { name: "Mint",  color: "#9edbbb", face: "surprised" },
+  { name: "Mint", color: "#9edbbb", face: "surprised" },
   { name: "Berry", color: "#e9a7c4", face: "happy" },
-  { name: "Sky",   color: "#a8c9f2", face: "surprised" },
+  { name: "Sky", color: "#a8c9f2", face: "surprised" },
 ];
 
 const avatar = avatars[Math.floor(Math.random() * avatars.length)];
 const avatarElement = document.querySelector("[data-avatar]");
 
-// Drive the whole palette — including the page background — from the avatar.
 function applyTheme(color) {
   root.style.setProperty("--theme", color);
   root.style.setProperty("--avatar-color", color);
-  root.style.setProperty("--background", `color-mix(in srgb, ${color} 45%, white)`);
+  root.style.setProperty(
+    "--background",
+    `color-mix(in srgb, ${color} 45%, white)`,
+  );
   root.style.setProperty("--panel", `color-mix(in srgb, ${color} 18%, white)`);
 }
 
@@ -94,14 +167,15 @@ if (avatarElement) {
 }
 
 /* ============================================================
-   Highlight YOUR avatar (press and hold on the avatar)
+   Highlight your avatar
    ============================================================ */
 
 function startSelfHighlight() {
-  if (avatarElement) avatarElement.classList.add("is-you");
+  avatarElement?.classList.add("is-you");
 }
+
 function stopSelfHighlight() {
-  if (avatarElement) avatarElement.classList.remove("is-you");
+  avatarElement?.classList.remove("is-you");
 }
 
 if (avatarElement) {
@@ -111,10 +185,11 @@ if (avatarElement) {
     startSelfHighlight();
   });
 
-  function endSelf(e) {
-    if (avatarElement.hasPointerCapture?.(e.pointerId)) {
-      avatarElement.releasePointerCapture(e.pointerId);
+  function endSelf(event) {
+    if (avatarElement.hasPointerCapture?.(event.pointerId)) {
+      avatarElement.releasePointerCapture(event.pointerId);
     }
+
     stopSelfHighlight();
   }
 
@@ -122,22 +197,23 @@ if (avatarElement) {
   avatarElement.addEventListener("pointercancel", endSelf);
   avatarElement.addEventListener("lostpointercapture", stopSelfHighlight);
 
-  avatarElement.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
+  avatarElement.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
       startSelfHighlight();
     }
   });
-  avatarElement.addEventListener("keyup", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
+
+  avatarElement.addEventListener("keyup", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
       stopSelfHighlight();
     }
   });
 }
 
 /* ============================================================
-   Peek (press and hold on the background)
+   Peek: hold the background
    ============================================================ */
 
 const peekCatcher = document.querySelector("[data-peek-catcher]");
@@ -145,12 +221,15 @@ const peekPointers = new Set();
 
 function startPeek() {
   controllerEl.classList.add("is-peeking");
-  // TODO: notify game to highlight other players on the Unity screen.
+
+  // TODO: Tell the game to highlight other players.
 }
+
 function stopPeek() {
   controllerEl.classList.remove("is-peeking");
   peekPointers.clear();
-  // TODO: notify game to stop highlighting other players.
+
+  // TODO: Tell the game to stop highlighting other players.
 }
 
 peekCatcher.addEventListener("pointerdown", (event) => {
@@ -162,7 +241,10 @@ peekCatcher.addEventListener("pointerdown", (event) => {
 
 function endPeekPointer(event) {
   peekPointers.delete(event.pointerId);
-  if (peekPointers.size === 0) stopPeek();
+
+  if (peekPointers.size === 0) {
+    stopPeek();
+  }
 }
 
 peekCatcher.addEventListener("pointerup", endPeekPointer);
@@ -170,34 +252,55 @@ peekCatcher.addEventListener("pointercancel", endPeekPointer);
 peekCatcher.addEventListener("lostpointercapture", endPeekPointer);
 
 /* ============================================================
-   Other players (placeholder — map dots only)
+   Stop held inputs if the page loses focus
+   ============================================================ */
+
+function stopAllInputs() {
+  releaseAll();
+  resetJoystick();
+  stopPeek();
+  stopSelfHighlight();
+}
+
+window.addEventListener("blur", stopAllInputs);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stopAllInputs();
+  }
+});
+
+/* ============================================================
+   Other players: placeholder map markers
    ============================================================ */
 
 const otherPlayers = [
-  { id: "p2", name: "Rex",  color: "#e9a7c4", x: 30, y: 40 },
+  { id: "p2", name: "Rex", color: "#e9a7c4", x: 30, y: 40 },
   { id: "p3", name: "Nova", color: "#a8c9f2", x: 68, y: 62 },
-  { id: "p4", name: "Pip",  color: "#9edbbb", x: 55, y: 25 },
+  { id: "p4", name: "Pip", color: "#9edbbb", x: 55, y: 25 },
 ];
 
 const mapPlayers = document.querySelector("[data-map-players]");
-const mapYou     = document.querySelector("[data-map-you]");
-
+const mapYou = document.querySelector("[data-map-you]");
 const youPos = { x: 50, y: 50 };
 
 function renderMapMarkers() {
   mapPlayers.innerHTML = "";
 
   mapYou.style.left = `${youPos.x}%`;
-  mapYou.style.top  = `${youPos.y}%`;
+  mapYou.style.top = `${youPos.y}%`;
 
-  otherPlayers.forEach((p) => {
+  otherPlayers.forEach((player) => {
     const dot = document.createElement("div");
     dot.className = "map-player";
-    dot.style.setProperty("--player-color", p.color);
-    dot.style.left = `${p.x}%`;
-    dot.style.top  = `${p.y}%`;
-    dot.textContent = p.name[0];
-    dot.setAttribute("aria-label", `Other player on map: ${p.name}`);
+    dot.style.setProperty("--player-color", player.color);
+    dot.style.left = `${player.x}%`;
+    dot.style.top = `${player.y}%`;
+    dot.textContent = player.name[0];
+    dot.setAttribute(
+      "aria-label",
+      `Other player on map: ${player.name}`,
+    );
     mapPlayers.appendChild(dot);
   });
 }
@@ -214,28 +317,30 @@ const tutorialSteps = [
     visual: "YOUR AVATAR",
     text:
       `This is ${avatar.name}, your avatar for this visit. The controller ` +
-      "and background take on this color too. Press and hold your avatar to " +
-      "highlight yourself on the game screen.",
+      "and background take on this color too. Press and hold your avatar " +
+      "to highlight yourself on the game screen.",
   },
   {
     title: "Move and act",
-    visual: "▲ ◀ ▼ ▶     A  B",
-    text: "Use the directional pad to move. Use A and B for actions.",
+    visual: "◎     A  B",
+    text:
+      "Drag the analog joystick to move. The farther you drag, the " +
+      "stronger the movement. Use A and B for actions.",
   },
   {
     title: "Find other players",
     visual: "HOLD ANYWHERE",
     text:
-      "Press and hold anywhere on the background to highlight other players " +
-      "on the game screen. Release to stop highlighting.",
+      "Press and hold anywhere on the background to highlight other " +
+      "players on the game screen. Release to stop highlighting.",
   },
   {
     title: "Open the map",
     visual: "MAP",
     text:
       "Press the MAP button to open a map in the middle of the screen. " +
-      "Zoom in and out with + and –, pinch to zoom, drag to pan when zoomed, " +
-      "and press × to close.",
+      "Zoom in and out with + and –, pinch to zoom, drag to pan when " +
+      "zoomed, and press × to close.",
   },
   {
     title: "The rules",
@@ -258,49 +363,66 @@ const tutorialSteps = [
   },
 ];
 
-const tutorialDialog   = document.querySelector("#tutorial-dialog");
-const quitDialog       = document.querySelector("#quit-dialog");
+const tutorialDialog = document.querySelector("#tutorial-dialog");
+const quitDialog = document.querySelector("#quit-dialog");
 const tutorialProgress = document.querySelector("#tutorial-progress");
-const tutorialTitle    = document.querySelector("#tutorial-title");
-const tutorialVisual   = document.querySelector("#tutorial-visual");
-const tutorialText     = document.querySelector("#tutorial-text");
-const previousButton   = document.querySelector('[data-action="previous-step"]');
-const nextButton       = document.querySelector('[data-action="next-step"]');
+const tutorialTitle = document.querySelector("#tutorial-title");
+const tutorialVisual = document.querySelector("#tutorial-visual");
+const tutorialText = document.querySelector("#tutorial-text");
+const previousButton = document.querySelector(
+  '[data-action="previous-step"]',
+);
+const nextButton = document.querySelector('[data-action="next-step"]');
 
 let tutorialIndex = 0;
 
 function renderTutorialStep() {
   const step = tutorialSteps[tutorialIndex];
-  tutorialProgress.textContent = `STEP ${tutorialIndex + 1} / ${tutorialSteps.length}`;
+
+  tutorialProgress.textContent =
+    `STEP ${tutorialIndex + 1} / ${tutorialSteps.length}`;
   tutorialTitle.textContent = step.title;
   tutorialVisual.textContent = step.visual;
   tutorialText.textContent = step.text;
 
   previousButton.textContent = tutorialIndex === 0 ? "Close" : "Back";
   nextButton.textContent =
-    tutorialIndex === tutorialSteps.length - 1 ? "Start playing" : "Next";
+    tutorialIndex === tutorialSteps.length - 1
+      ? "Start playing"
+      : "Next";
 }
 
 function openTutorial() {
-  releaseAll();
-  stopPeek();
-  stopSelfHighlight();
+  stopAllInputs();
   tutorialIndex = 0;
   renderTutorialStep();
   tutorialDialog.showModal();
 }
 
-document.querySelector('[data-action="help"]').addEventListener("click", openTutorial);
-document.querySelector('[data-action="close-tutorial"]').addEventListener("click", () => tutorialDialog.close());
+document
+  .querySelector('[data-action="help"]')
+  .addEventListener("click", openTutorial);
+
+document
+  .querySelector('[data-action="close-tutorial"]')
+  .addEventListener("click", () => tutorialDialog.close());
 
 previousButton.addEventListener("click", () => {
-  if (tutorialIndex === 0) { tutorialDialog.close(); return; }
+  if (tutorialIndex === 0) {
+    tutorialDialog.close();
+    return;
+  }
+
   tutorialIndex -= 1;
   renderTutorialStep();
 });
 
 nextButton.addEventListener("click", () => {
-  if (tutorialIndex === tutorialSteps.length - 1) { tutorialDialog.close(); return; }
+  if (tutorialIndex === tutorialSteps.length - 1) {
+    tutorialDialog.close();
+    return;
+  }
+
   tutorialIndex += 1;
   renderTutorialStep();
 });
@@ -309,40 +431,50 @@ nextButton.addEventListener("click", () => {
    Quit dialog
    ============================================================ */
 
-document.querySelector('[data-action="quit"]').addEventListener("click", () => {
-  releaseAll();
-  stopPeek();
-  stopSelfHighlight();
-  quitDialog.showModal();
-});
+document
+  .querySelector('[data-action="quit"]')
+  .addEventListener("click", () => {
+    stopAllInputs();
+    quitDialog.showModal();
+  });
 
-function closeQuitDialog() { quitDialog.close(); }
-document.querySelector('[data-action="close-quit"]').addEventListener("click", closeQuitDialog);
-document.querySelector('[data-action="cancel-quit"]').addEventListener("click", closeQuitDialog);
+function closeQuitDialog() {
+  quitDialog.close();
+}
 
-document.querySelector('[data-action="confirm-quit"]').addEventListener("click", () => {
-  closeQuitDialog();
-  releaseAll();
-  stopPeek();
-  stopSelfHighlight();
-  resetZoom();
-  closeMap();
+document
+  .querySelector('[data-action="close-quit"]')
+  .addEventListener("click", closeQuitDialog);
 
-  document.querySelector("#player-status").textContent = "PLAYER 1 // DISCONNECTED";
-});
+document
+  .querySelector('[data-action="cancel-quit"]')
+  .addEventListener("click", closeQuitDialog);
+
+document
+  .querySelector('[data-action="confirm-quit"]')
+  .addEventListener("click", () => {
+    closeQuitDialog();
+    stopAllInputs();
+    resetZoom();
+    closeMap();
+
+    document.querySelector("#player-status").textContent =
+      "PLAYER 1 // DISCONNECTED";
+  });
 
 /* ============================================================
    Map overlay
    ============================================================ */
 
-const mapOverlay  = document.querySelector("[data-map-overlay]");
-const mapLayer    = document.querySelector("[data-map-layer]");
+const mapOverlay = document.querySelector("[data-map-overlay]");
+const mapLayer = document.querySelector("[data-map-layer]");
 const mapViewport = document.querySelector(".map-viewport");
 const zoomLevelEl = document.querySelector("[data-zoom-level]");
 
-const ZOOM_MIN  = 0.75;
-const ZOOM_MAX  = 3;
+const ZOOM_MIN = 0.75;
+const ZOOM_MAX = 3;
 const ZOOM_STEP = 0.25;
+
 let mapZoom = 1;
 let panX = 0;
 let panY = 0;
@@ -350,12 +482,14 @@ let panY = 0;
 function applyMapTransform() {
   mapLayer.style.setProperty("--map-zoom", mapZoom);
   mapLayer.style.transform =
-    `scale(${mapZoom}) translate(${panX / mapZoom}px, ${panY / mapZoom}px)`;
+    `scale(${mapZoom}) ` +
+    `translate(${panX / mapZoom}px, ${panY / mapZoom}px)`;
   zoomLevelEl.textContent = `${Math.round(mapZoom * 100)}%`;
 }
 
 function setZoom(next, focus) {
   const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
+
   if (clamped === mapZoom) return;
 
   const fx = focus ? focus.x : 0.5;
@@ -363,8 +497,8 @@ function setZoom(next, focus) {
   const rect = mapViewport.getBoundingClientRect();
   const cx = rect.width * (0.5 - fx);
   const cy = rect.height * (0.5 - fy);
-
   const ratio = clamped / mapZoom;
+
   panX = (panX - cx) * ratio + cx;
   panY = (panY - cy) * ratio + cy;
 
@@ -375,8 +509,9 @@ function setZoom(next, focus) {
 
 function clampPan() {
   const rect = mapViewport.getBoundingClientRect();
-  const maxX = (mapZoom - 1) * rect.width * 0.5;
-  const maxY = (mapZoom - 1) * rect.height * 0.5;
+  const maxX = Math.max(0, (mapZoom - 1) * rect.width * 0.5);
+  const maxY = Math.max(0, (mapZoom - 1) * rect.height * 0.5);
+
   panX = Math.min(maxX, Math.max(-maxX, panX));
   panY = Math.min(maxY, Math.max(-maxY, panY));
 }
@@ -389,9 +524,7 @@ function resetZoom() {
 }
 
 function openMap() {
-  releaseAll();
-  stopPeek();
-  stopSelfHighlight();
+  stopAllInputs();
   mapOverlay.hidden = false;
   applyMapTransform();
   document.querySelector('[data-action="close-map"]').focus();
@@ -401,83 +534,126 @@ function closeMap() {
   mapOverlay.hidden = true;
 }
 
-document.querySelector('[data-action="open-map"]').addEventListener("click", openMap);
-document.querySelector('[data-action="close-map"]').addEventListener("click", closeMap);
+document
+  .querySelector('[data-action="open-map"]')
+  .addEventListener("click", openMap);
 
-mapOverlay.addEventListener("click", (e) => {
-  if (e.target === mapOverlay) closeMap();
+document
+  .querySelector('[data-action="close-map"]')
+  .addEventListener("click", closeMap);
+
+mapOverlay.addEventListener("click", (event) => {
+  if (event.target === mapOverlay) {
+    closeMap();
+  }
 });
 
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !mapOverlay.hidden) closeMap();
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !mapOverlay.hidden) {
+    closeMap();
+  }
 });
 
-document.querySelector('[data-action="zoom-in"]').addEventListener("click", () => setZoom(mapZoom + ZOOM_STEP));
-document.querySelector('[data-action="zoom-out"]').addEventListener("click", () => setZoom(mapZoom - ZOOM_STEP));
-document.querySelector('[data-action="zoom-reset"]').addEventListener("click", resetZoom);
+document
+  .querySelector('[data-action="zoom-in"]')
+  .addEventListener("click", () => setZoom(mapZoom + ZOOM_STEP));
 
-// Pinch-to-zoom + drag-to-pan
+document
+  .querySelector('[data-action="zoom-out"]')
+  .addEventListener("click", () => setZoom(mapZoom - ZOOM_STEP));
+
+document
+  .querySelector('[data-action="zoom-reset"]')
+  .addEventListener("click", resetZoom);
+
+/* Pinch to zoom and drag to pan. */
+
 const mapPointers = new Map();
 let lastPinchDist = 0;
 let lastPan = null;
 
-mapViewport.addEventListener("pointerdown", (e) => {
-  mapViewport.setPointerCapture(e.pointerId);
-  mapPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+mapViewport.addEventListener("pointerdown", (event) => {
+  mapViewport.setPointerCapture(event.pointerId);
+  mapPointers.set(event.pointerId, {
+    x: event.clientX,
+    y: event.clientY,
+  });
+
   if (mapPointers.size === 2) {
     const [a, b] = [...mapPointers.values()];
     lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
   }
-  lastPan = { x: e.clientX, y: e.clientY };
+
+  lastPan = { x: event.clientX, y: event.clientY };
 });
 
-mapViewport.addEventListener("pointermove", (e) => {
-  if (!mapPointers.has(e.pointerId)) return;
-  mapPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+mapViewport.addEventListener("pointermove", (event) => {
+  if (!mapPointers.has(event.pointerId)) return;
+
+  mapPointers.set(event.pointerId, {
+    x: event.clientX,
+    y: event.clientY,
+  });
 
   if (mapPointers.size === 2) {
     const [a, b] = [...mapPointers.values()];
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
+
     if (lastPinchDist > 0) {
       const rect = mapViewport.getBoundingClientRect();
       const focus = {
         x: ((a.x + b.x) / 2 - rect.left) / rect.width,
         y: ((a.y + b.y) / 2 - rect.top) / rect.height,
       };
+
       setZoom(mapZoom * (dist / lastPinchDist), focus);
     }
+
     lastPinchDist = dist;
     return;
   }
 
   if (mapZoom > 1 && lastPan) {
-    panX += e.clientX - lastPan.x;
-    panY += e.clientY - lastPan.y;
+    panX += event.clientX - lastPan.x;
+    panY += event.clientY - lastPan.y;
     clampPan();
     applyMapTransform();
   }
-  lastPan = { x: e.clientX, y: e.clientY };
+
+  lastPan = { x: event.clientX, y: event.clientY };
 });
 
-function endMapPointer(e) {
-  mapPointers.delete(e.pointerId);
-  if (mapPointers.size < 2) lastPinchDist = 0;
-  if (mapPointers.size === 0) lastPan = null;
+function endMapPointer(event) {
+  mapPointers.delete(event.pointerId);
+
+  if (mapPointers.size < 2) {
+    lastPinchDist = 0;
+  }
+
+  if (mapPointers.size === 0) {
+    lastPan = null;
+  }
 }
+
 mapViewport.addEventListener("pointerup", endMapPointer);
 mapViewport.addEventListener("pointercancel", endMapPointer);
 mapViewport.addEventListener("lostpointercapture", endMapPointer);
 
 mapViewport.addEventListener(
   "wheel",
-  (e) => {
-    e.preventDefault();
+  (event) => {
+    event.preventDefault();
+
     const rect = mapViewport.getBoundingClientRect();
     const focus = {
-      x: (e.clientX - rect.left) / rect.width,
-      y: (e.clientY - rect.top) / rect.height,
+      x: (event.clientX - rect.left) / rect.width,
+      y: (event.clientY - rect.top) / rect.height,
     };
-    setZoom(mapZoom + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), focus);
+
+    setZoom(
+      mapZoom + (event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP),
+      focus,
+    );
   },
   { passive: false },
 );
