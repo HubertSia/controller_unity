@@ -3,7 +3,7 @@
   --ink: #242033;
   --panel: #ecf8e9;
 
-  /* Theme-driven palette. JS overrides --theme to the avatar color. */
+  /* JS changes these colors to match the selected avatar. */
   --theme: #4b694e;
   --button: var(--theme);
   --button-pressed: color-mix(in srgb, var(--theme) 60%, white);
@@ -103,6 +103,8 @@ button:focus-visible {
   touch-action: none;
 }
 
+/* Analog joystick */
+
 .joystick {
   position: absolute;
   top: 50%;
@@ -124,6 +126,38 @@ button:focus-visible {
   border-radius: 50%;
   background: var(--panel);
   box-shadow: 5px 5px 0 var(--ink);
+}
+
+.joystick-arrow {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 20%;
+  height: 20%;
+  color: var(--ink);
+  font-size: clamp(14px, 2.5vw, 25px);
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.joystick-arrow-up {
+  top: 4%;
+  left: 40%;
+}
+
+.joystick-arrow-down {
+  bottom: 4%;
+  left: 40%;
+}
+
+.joystick-arrow-left {
+  top: 40%;
+  left: 4%;
+}
+
+.joystick-arrow-right {
+  top: 40%;
+  right: 4%;
 }
 
 .joystick-knob {
