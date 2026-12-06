@@ -316,23 +316,17 @@ const tutorialSteps = [
     title: "Meet your avatar",
     visual: "YOUR AVATAR",
     text:
-      `This is ${avatar.name}, your avatar for this visit. The controller ` +
-      "and background take on this color too. Press and hold your avatar " +
-      "to highlight yourself on the game screen.",
+      "The avatar that's on the phone screen is the character you're controlling " +
+      "in the game. You can tap your avatar to highlight yourself in " +
+      "case you get lost.",
   },
   {
     title: "Move and act",
     visual: "◎     A  B",
     text:
       "Drag the analog joystick to move. The farther you drag, the " +
-      "stronger the movement. Use A and B for actions.",
-  },
-  {
-    title: "Find other players",
-    visual: "HOLD ANYWHERE",
-    text:
-      "Press and hold anywhere on the background to highlight other " +
-      "players on the game screen. Release to stop highlighting.",
+      "stronger the movement. Use A to open doors and B for placing " +
+      "pine cone bombs.",
   },
   {
     title: "Open the map",
@@ -343,16 +337,11 @@ const tutorialSteps = [
       "zoomed, and press × to close.",
   },
   {
-    title: "The rules",
-    visual: "HOW IT WORKS",
-    text: "Add the game's objective, limits, and other important rules here.",
-  },
-  {
-    title: "What counts as success?",
-    visual: "GOAL ★",
+    title: "Objective",
+    visual: "FILL THE MOSAIC",
     text:
-      "Success condition: add the real win condition here, including " +
-      "what players will see when they succeed.",
+      "The goal is to fill in the mosaic in the middle of the labyrinth. " +
+      "You can find square paint tiles across the map to fill it in.",
   },
   {
     title: "Ready to play?",
